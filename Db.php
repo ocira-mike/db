@@ -1,5 +1,4 @@
 <?php
-
 /**
  * Database abstraction class for handling database operations using PDO.
  * Provides methods for querying, inserting, updating, deleting, and managing database records.
@@ -7,8 +6,7 @@
  * 
  * Security features include prepared statements and environment-aware error handling.
  */
-class Db extends Trongate
-{
+class Db extends Trongate {
 
     private $host;
     private $port;
@@ -54,20 +52,19 @@ class Db extends Trongate
      *     'database' => 'myapp'
      * ];
      */
-    public function __construct(?string $module_name = null, ?string $db_group = null)
-    {
+    public function __construct(?string $module_name = null, ?string $db_group = null) {
         // Call parent constructor first - REQUIRED by framework!
         parent::__construct($module_name);
 
         // Block all direct URL access to this module
         block_url('db');
-
+        
         // Determine environment mode
         $this->is_dev_mode = defined('ENV') && strtolower(ENV) === 'dev';
-
+        
         // Default to 'default' group if none specified
         $db_group = $db_group ?? 'default';
-
+        
         if (!isset($GLOBALS['databases'][$db_group])) {
             if ($this->is_dev_mode) {
                 throw new Exception("Database group '{$db_group}' is not configured in /config/database.php");
@@ -75,31 +72,31 @@ class Db extends Trongate
                 throw new Exception("Configuration error.");
             }
         }
-
+        
         $config = $GLOBALS['databases'][$db_group];
-
+        
         $this->host = $config['host'];
         $this->port = $config['port'] ?? '3306';
         $this->user = $config['user'];
         $this->pass = $config['password'];
         $this->dbname = $config['database'];
-
+        
         // If database name is empty, return without connecting
         if ($this->dbname === '') {
             return;
         }
-
+        
         $dsn = 'mysql:host=' . $this->host . ';port=' . $this->port . ';dbname=' . $this->dbname . ';charset=' . $this->charset;
         $options = [
             PDO::ATTR_PERSISTENT => true,
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION
         ];
-
+        
         try {
             $this->dbh = new PDO($dsn, $this->user, $this->pass, $options);
         } catch (PDOException $e) {
             $this->error = $e->getMessage();
-
+            
             if ($this->is_dev_mode) {
                 throw new Exception("Database connection failed: " . $e->getMessage());
             } else {
@@ -123,22 +120,20 @@ class Db extends Trongate
      * 
      * @throws RuntimeException If table does not exist
      */
-    public function insert(array $data, string $table): int
-    {
+    public function insert(array $data, string $table): int { 
         $start = microtime(true);
         $this->validate_table_exists($table);
         $columns = implode(', ', array_keys($data));
         $placeholders = ':' . implode(', :', array_keys($data));
-        $sql = "INSERT INTO $table ($columns) VALUES ($placeholders)";
+        $sql = "INSERT INTO `$table` ($columns) VALUES ($placeholders)";
         if ($this->debug) {
             $this->show_query($sql, $data);
         }
         $this->prepare_and_execute($sql, $data);
         $duration = microtime(true) - $start;
-
-        // Log query to Tbug
+        
+                // Log query to Tbug
         $this->logToTbug($sql, $duration, $data);
-
         return (int) $this->dbh->lastInsertId();
     }
 
@@ -155,8 +150,8 @@ class Db extends Trongate
      * 
      * @throws RuntimeException If table does not exist
      */
-    public function update(int $id, array $data, string $table): bool
-    {
+    public function update(int $id, array $data, string $table): bool {
+
         $start = microtime(true);
         $this->validate_table_exists($table);
         $set_columns = [];
@@ -174,7 +169,6 @@ class Db extends Trongate
 
         // Log query to Tbug
         $this->logToTbug($sql, $duration, $data);
-
         return $this->prepare_and_execute($sql, $data);
     }
 
@@ -190,8 +184,7 @@ class Db extends Trongate
      * 
      * @throws RuntimeException If table does not exist
      */
-    public function delete(int $id, string $table): bool
-    {
+    public function delete(int $id, string $table): bool {
         $start = microtime(true);
         $this->validate_table_exists($table);
         $sql = "DELETE FROM `$table` WHERE id = :id";
@@ -201,10 +194,9 @@ class Db extends Trongate
         }
 
         $duration = microtime(true) - $start;
-
+        
         // Log query to Tbug
         $this->logToTbug($sql, $duration, $data);
-
         return $this->prepare_and_execute($sql, $data);
     }
 
@@ -219,9 +211,8 @@ class Db extends Trongate
      * $results = $db->query('SELECT * FROM users WHERE age > 18', 'object');
      * $db->query('DELETE FROM sessions WHERE expires_at < NOW()');
      */
-    public function query(string $sql, ?string $return_type = null): mixed
-    {
-        $start = microtime(true);
+    public function query(string $sql, ?string $return_type = null): mixed {
+         $start = microtime(true);
         if ($this->debug) {
             $this->show_query($sql, []);
         }
@@ -232,7 +223,6 @@ class Db extends Trongate
 
         // Log query to Tbug
         $this->logToTbug($sql, $duration);
-
         if ($return_type === 'object') {
             return $this->stmt->fetchAll(PDO::FETCH_OBJ);
         } elseif ($return_type === 'array') {
@@ -257,14 +247,14 @@ class Db extends Trongate
      *     'object'
      * );
      */
-    public function query_bind(string $sql, array $data, ?string $return_type = null): mixed
-    {
+    public function query_bind(string $sql, array $data, ?string $return_type = null): mixed {
         $start = microtime(true);
         if ($this->debug) {
             $this->show_query($sql, $data);
         }
 
         $this->prepare_and_execute($sql, $data);
+
         $duration = microtime(true) - $start;
 
         // Log query to Tbug
@@ -290,14 +280,12 @@ class Db extends Trongate
      * 
      * @throws RuntimeException If table does not exist
      */
-    public function count(string $table): int
-    {
+    public function count(string $table): int {
 
         $start = microtime(true);
-
         $this->validate_table_exists($table);
 
-        $sql = "SELECT COUNT(*) AS total FROM $table";
+        $sql = "SELECT COUNT(*) AS total FROM `$table`";
 
         if ($this->debug) {
             $this->show_query($sql, []);
@@ -305,12 +293,11 @@ class Db extends Trongate
 
         $this->prepare_and_execute($sql, []);
 
-
         $duration = microtime(true) - $start;
-
+        
         // Log query to Tbug
         $this->logToTbug($sql, $duration);
-
+                
         $result = $this->stmt->fetch(PDO::FETCH_ASSOC);
 
         return (int) $result['total'];
@@ -336,44 +323,43 @@ class Db extends Trongate
      * 
      * @note This method should only be used in controlled environments and not exposed to untrusted users.
      */
-    public function insert_batch(array $records, string $table): int
-    {
-
+    public function insert_batch(array $records, string $table): int {
         $start = microtime(true);
         if (empty($records)) {
             return 0;
         }
-
+        
         $this->validate_table_exists($table);
-
+        
         // Retrieve field names from the first record
         $fields = array_keys($records[0]);
-
+        
         // Generate placeholders for prepared statement
         $placeholders = implode(',', array_fill(0, count($fields), '?'));
-
+        
         // Flatten the values array for execution
         $values = [];
         foreach ($records as $record) {
             $values = array_merge($values, array_values($record));
         }
-
+        
         // Construct the SQL query
-        $sql = 'INSERT INTO ' . $table . ' (' . implode(',', $fields) . ') VALUES ';
+        $sql = 'INSERT INTO `' . $table . '` (' . implode(',', $fields) . ') VALUES ';
         $sql .= implode(',', array_fill(0, count($records), "($placeholders)"));
-
+        
         if ($this->debug) {
             $this->show_query($sql, $values);
         }
-
+        
         // Prepare and execute the SQL statement
         $stmt = $this->dbh->prepare($sql);
         $stmt->execute($values);
-        $duration = microtime(true) - $start;
 
+        $duration = microtime(true) - $start;
+        
         // Log query to Tbug
         $this->logToTbug($sql, $duration, $values);
-
+                
         // Return the number of rows affected
         return $stmt->rowCount();
     }
@@ -395,41 +381,40 @@ class Db extends Trongate
      * @throws RuntimeException If table does not exist
      * @throws InvalidArgumentException If order direction is invalid
      */
-    public function get(string $order_by, string $table, string $order_direction = 'ASC', ?string $return_type = 'object'): array
-    {
+    public function get(string $order_by, string $table, string $order_direction = 'ASC', ?string $return_type = 'object'): array {
         $start = microtime(true);
         $this->validate_table_exists($table);
-
+        
         // Validate order direction
         $order_direction = strtoupper($order_direction);
         if (!in_array($order_direction, ['ASC', 'DESC'])) {
             throw new InvalidArgumentException("Invalid order direction: '$order_direction'. Must be 'ASC' or 'DESC'.");
         }
-
+        
         // Validate order_by column name to prevent SQL injection
         if (!preg_match('/^[a-zA-Z_][a-zA-Z0-9_]*$/', $order_by)) {
             throw new InvalidArgumentException("Invalid column name: '$order_by'");
         }
-
+        
         $sql = "SELECT * FROM `$table` ORDER BY `$order_by` $order_direction";
-
+        
         if ($this->debug) {
             $this->show_query($sql, []);
         }
-
+        
         $this->prepare_and_execute($sql, []);
 
         $duration = microtime(true) - $start;
 
         // Log query to Tbug
         $this->logToTbug($sql, $duration);
-
+        
         if ($return_type === 'object') {
             return $this->stmt->fetchAll(PDO::FETCH_OBJ);
         } elseif ($return_type === 'array') {
             return $this->stmt->fetchAll(PDO::FETCH_ASSOC);
         }
-
+        
         return [];
     }
 
@@ -446,26 +431,27 @@ class Db extends Trongate
      * 
      * @throws RuntimeException If the table doesn't exist
      */
-    public function get_where(int $id, string $table): object|bool
-    {
+    public function get_where(int $id, string $table): object|bool {
+
         $start = microtime(true);
         $this->validate_table_exists($table);
-
+        
         $sql = "SELECT * FROM `$table` WHERE id = :id";
         $data = ['id' => $id];
-
+        
         if ($this->debug) {
             $this->show_query($sql, $data, $this->query_caveat);
         }
-
+        
         $this->prepare_and_execute($sql, $data);
 
         $duration = microtime(true) - $start;
-
+        
         //Log query to Tbug
         $this->logToTbug($sql, $duration);
+                
         $item = $this->stmt->fetch(PDO::FETCH_OBJ);
-
+        
         return $item !== false ? $item : false;
     }
 
@@ -485,30 +471,32 @@ class Db extends Trongate
      * @throws RuntimeException If the table doesn't exist
      * @throws InvalidArgumentException If column name contains invalid characters
      */
-    public function get_one_where(string $column, mixed $value, string $table): object|bool
-    {
+    public function get_one_where(string $column, mixed $value, string $table): object|bool {
+
         $start = microtime(true);
         $this->validate_table_exists($table);
-
+        
         // Validate column name to prevent SQL injection
         if (!preg_match('/^[a-zA-Z_][a-zA-Z0-9_]*$/', $column)) {
             throw new InvalidArgumentException("Invalid column name: '$column'");
         }
-
+        
         $sql = "SELECT * FROM `$table` WHERE `$column` = :value";
         $data = ['value' => $value];
-
+        
         if ($this->debug) {
             $this->show_query($sql, $data, $this->query_caveat);
         }
-
+        
         $this->prepare_and_execute($sql, $data);
-        $duration = microtime(true)- $start;
 
+        $duration = microtime(true)- $start;
+        
         //Log query to Tbug
         $this->logToTbug($sql,$duration);
+                
         $item = $this->stmt->fetch(PDO::FETCH_OBJ);
-
+        
         return $item !== false ? $item : false;
     }
 
@@ -531,8 +519,7 @@ class Db extends Trongate
      * 
      * @throws RuntimeException If table does not exist
      */
-    public function get_where_in(string $table, string $column, array $values, array $options = []): array
-    {
+    public function get_where_in(string $table, string $column, array $values, array $options = []): array {
         $start = microtime(true);
         if (empty($values)) {
             return [];
@@ -545,16 +532,16 @@ class Db extends Trongate
 
         $placeholders = [];
         $params = [];
-
+        
         foreach ($values as $index => $value) {
             $param_name = "vin_{$index}";
             $placeholders[] = ":$param_name";
             $params[$param_name] = $value;
         }
-
+        
         $placeholders_str = implode(',', $placeholders);
         $columns_str = is_array($columns) ? implode(', ', $columns) : $columns;
-        $sql = "SELECT $columns_str FROM $table WHERE $column IN ($placeholders_str)";
+        $sql = "SELECT $columns_str FROM `$table` WHERE $column IN ($placeholders_str)";
 
         if ($this->debug) {
             $this->show_query($sql, $params);
@@ -562,25 +549,25 @@ class Db extends Trongate
 
         $this->prepare_and_execute($sql, $params);
         $duration = microtime(true) - $start;
-
+        
         //log to Tbug
         $this->logToTbug($sql,$duration);
-
-        return ($return_type === 'object')
-            ? $this->stmt->fetchAll(PDO::FETCH_OBJ)
+        
+        return ($return_type === 'object') 
+            ? $this->stmt->fetchAll(PDO::FETCH_OBJ) 
             : $this->stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
+
     /**
-     * Log query to Tbug if available
-     */
+    * Log query to Tbug if available
+    */
     private function logToTbug(string $sql, float $duration, array $params = []): void
     {
         if (class_exists('Tbug') && method_exists('Tbug', 'logQuery')) {
             Tbug::logQuery($sql, $duration, $params, 'success');
         }
     }
-    
 
     /**
      * Resequence IDs of a specified table.
@@ -601,16 +588,15 @@ class Db extends Trongate
      *       before applying it to a production system. Additionally, make sure to take
      *       proper backups of your data before executing this operation.
      */
-    public function resequence_ids(string $table_name): bool
-    {
+    public function resequence_ids(string $table_name): bool {
 
         $num_rows = $this->count($table_name);
         if ($num_rows === 0) {
-            $sql = 'ALTER TABLE ' . $table_name . ' AUTO_INCREMENT = 1';
+            $sql = 'ALTER TABLE `'.$table_name.'` AUTO_INCREMENT = 1';
             $this->query($sql);
             return true;
         }
-
+        
         try {
             // Begin transaction
             $this->dbh->beginTransaction();
@@ -623,7 +609,7 @@ class Db extends Trongate
 
             // If the table is empty, reset auto-increment value to 1
             if (empty($rows)) {
-                $this->dbh->exec("ALTER TABLE $table_name AUTO_INCREMENT = 1");
+                $this->dbh->exec("ALTER TABLE `$table_name` AUTO_INCREMENT = 1");
                 // Commit transaction and exit
                 $this->dbh->commit();
                 return true;
@@ -633,7 +619,7 @@ class Db extends Trongate
             foreach ($rows as $row) {
                 $id = $row->id;
                 $temp_id = -$counter; // Use negative numbers for temporary IDs
-                $stmt = $this->dbh->prepare("UPDATE $table_name SET id = :temp_id WHERE id = :id");
+                $stmt = $this->dbh->prepare("UPDATE `$table_name` SET id = :temp_id WHERE id = :id");
                 $stmt->execute([':temp_id' => $temp_id, ':id' => $id]);
                 $counter++;
             }
@@ -643,15 +629,15 @@ class Db extends Trongate
             foreach ($rows as $row) {
                 $temp_id = -$counter; // Temporary IDs were used in the first pass
                 $new_id = $counter;
-                $stmt = $this->dbh->prepare("UPDATE $table_name SET id = :new_id WHERE id = :temp_id");
+                $stmt = $this->dbh->prepare("UPDATE `$table_name` SET id = :new_id WHERE id = :temp_id");
                 $stmt->execute([':new_id' => $new_id, ':temp_id' => $temp_id]);
                 $counter++;
             }
 
             // Commit transaction
             $this->dbh->commit();
-
-            $sql = 'ALTER TABLE ' . $table_name . ' AUTO_INCREMENT = 1';
+            
+            $sql = 'ALTER TABLE `'.$table_name.'` AUTO_INCREMENT = 1';
             $this->query($sql);
 
             // Return true upon successful resequencing
@@ -672,8 +658,7 @@ class Db extends Trongate
      * Example:
      * if ($db->table_exists('users')) { ... }
      */
-    public function table_exists(string $table): bool
-    {
+    public function table_exists(string $table): bool {
         try {
             $sql = "SHOW TABLES LIKE :table";
             $stmt = $this->dbh->prepare($sql);
@@ -695,8 +680,7 @@ class Db extends Trongate
      * Example:
      * $tables = $db->get_tables();
      */
-    public function get_tables(): array
-    {
+    public function get_tables(): array {
         try {
             $sql = "SHOW TABLES";
             $stmt = $this->dbh->prepare($sql);
@@ -720,10 +704,9 @@ class Db extends Trongate
      * $columns = $db->describe_table('users');
      * $names = $db->describe_table('users', true);
      */
-    public function describe_table(string $table, bool $names_only = false): array|bool
-    {
+    public function describe_table(string $table, bool $names_only = false): array|bool {
         try {
-            $sql = 'DESCRIBE ' . $table;
+            $sql = 'DESCRIBE `' . $table . '`';
             $columns = $this->query($sql, 'array');
 
             if ($names_only) {
@@ -760,27 +743,26 @@ class Db extends Trongate
      * 
      * @throws RuntimeException If table does not exist (when $validate_table is true)
      */
-    public function attempt_truncate(string $table, bool $validate_table = true): bool
-    {
+    public function attempt_truncate(string $table, bool $validate_table = true): bool {
         if ($validate_table) {
             $this->validate_table_exists($table);
         }
-
+        
         // Check if table has rows
         $row_count = $this->count($table);
-
+        
         if ($row_count === 0) {
             // Table is empty, proceed with truncate
             $sql = "TRUNCATE TABLE `$table`";
-
+            
             if ($this->debug) {
                 $this->show_query($sql, []);
             }
-
+            
             $this->prepare_and_execute($sql, []);
             return true;
         }
-
+        
         // Table has rows, do not truncate
         return false;
     }
@@ -790,14 +772,13 @@ class Db extends Trongate
      * 
      * @throws RuntimeException If table does not exist
      */
-    private function validate_table_exists(string $table): void
-    {
+    private function validate_table_exists(string $table): void {
         if (!$this->table_exists($table)) {
             if ($this->is_dev_mode) {
                 // Development: Detailed error
                 throw new RuntimeException(
                     "Table '$table' does not exist in database '{$this->dbname}'. " .
-                        "Available tables: " . implode(', ', $this->get_tables())
+                    "Available tables: " . implode(', ', $this->get_tables())
                 );
             } else {
                 // Production: Completely generic error
@@ -809,8 +790,7 @@ class Db extends Trongate
     /**
      * Prepare and execute SQL statement with parameter binding
      */
-    private function prepare_and_execute(string $sql, array $data = []): bool
-    {
+    private function prepare_and_execute(string $sql, array $data = []): bool {
         $this->stmt = $this->dbh->prepare($sql);
 
         foreach ($data as $key => $value) {
@@ -820,7 +800,7 @@ class Db extends Trongate
                 is_null($value) => PDO::PARAM_NULL,
                 default => PDO::PARAM_STR,
             };
-
+            
             $param_key = (str_starts_with($key, ':')) ? $key : ":$key";
             $this->stmt->bindValue($param_key, $value, $type);
         }
@@ -831,8 +811,7 @@ class Db extends Trongate
     /**
      * Display query for debugging
      */
-    private function show_query(string $query, array $data, ?string $caveat = null): void
-    {
+    private function show_query(string $query, array $data, ?string $caveat = null): void {
         $keys = array();
         $values = $data;
 
@@ -858,20 +837,20 @@ class Db extends Trongate
 
         echo '<div class="tg-rprt"><b>QUERY TO BE EXECUTED:</b><br><br>  -> ';
         echo $query . $caveat_info . '</div>';
-?>
+    ?>
 
-        <style>
-            .tg-rprt {
-                color: #383623;
-                background-color: #efe79e;
-                font-family: "Lucida Console", Monaco, monospace;
-                padding: 1em;
-                border: 1px #383623 solid;
-                clear: both !important;
-                margin: 1em 0;
-            }
-        </style>
+    <style>
+        .tg-rprt {
+            color: #383623;
+            background-color: #efe79e;
+            font-family: "Lucida Console", Monaco, monospace;
+            padding: 1em;
+            border: 1px #383623 solid;
+            clear: both !important;
+            margin: 1em 0;
+        }
+    </style>
 
-<?php
+    <?php
     }
 }
